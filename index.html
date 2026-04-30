@@ -3,166 +3,231 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Muz AI - Ultra Final V7</title>
+    <title>Muz AI - Professional V8</title>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, collection, query, orderBy, limit, onSnapshot, addDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyD_pnHr9Y7TGtqDYwLSl0zNcMT7zMmqfEk",
+            authDomain: "muz-ai.firebaseapp.com",
+            projectId: "muz-ai",
+            storageBucket: "muz-ai.firebasestorage.app",
+            messagingSenderId: "215309610487",
+            appId: "1:215309610487:web:eeb3949e7e55eecedd92f2",
+            measurementId: "G-8KLF8SW731"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        window.firebaseTools = { auth, db, provider, signInWithPopup, signOut, addDoc, collection, query, orderBy, onSnapshot };
+    </script>
+
     <style>
         :root {
             --bg: #0d1117; --panel: #161b22; --text: #c9d1d9;
-            --accent: #e3b341; --border: #30363d;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-        html, body { height: 100%; width: 100%; background: var(--bg); color: var(--text); overflow: hidden; position: fixed; }
-        body { font-family: -apple-system, system-ui, sans-serif; display: flex; flex-direction: column; background-size: cover; background-position: center; }
-        
-        header { height: 55px; background: rgba(22, 27, 34, 0.98); backdrop-filter: blur(15px); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 15px; z-index: 100; }
-        
-        #messages { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 18px; background: rgba(13, 17, 23, 0.4); }
-        .msg { max-width: 95%; padding: 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; position: relative; }
-        .user { align-self: flex-end; background: #1f6feb; color: white; border-bottom-right-radius: 2px; }
-        .ai { align-self: flex-start; background: #21262d; border: 1px solid var(--border); border-bottom-left-radius: 2px; width: 98%; }
-        
-        /* KUSURSUZ KOD GÖRÜNÜMÜ */
-        pre { 
-            background: #000 !important; 
-            padding: 15px; 
-            border-radius: 8px; 
-            margin: 12px 0; 
-            position: relative; 
-            border: 1px solid #444;
-            overflow-x: auto !important; 
-            white-space: pre !important; 
-            display: table !important; /* Kodun daralmasını engeller */
-            width: 100%;
-            min-width: 100%;
-        }
-        code { 
-            font-family: 'Fira Code', 'Consolas', monospace; 
-            font-size: 13px; 
-            color: #ff79c6; 
-            white-space: pre !important;
-            display: inline-block;
+            --accent: #e3b341; --border: #30363d; --user-msg: #1f6feb;
         }
 
-        .code-actions { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; z-index: 10; }
-        .btn-s { background: #2d333b; color: #adbac7; border: 1px solid #444c56; padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: bold; }
-        .btn-s:hover { background: #444c56; }
+        [data-theme="oled"] {
+            --bg: #000000; --panel: #0a0a0a; --text: #ffffff; --border: #222;
+        }
 
-        #bottom-container { background: var(--panel); border-top: 1px solid var(--border); padding: 12px; width: 100%; flex-shrink: 0; }
-        .input-wrap { display: flex; gap: 10px; align-items: flex-end; background: #0d1117; border: 1px solid var(--border); border-radius: 20px; padding: 8px 15px; }
-        textarea { flex: 1; background: transparent; border: none; color: white; padding: 5px 0; outline: none; resize: none; max-height: 180px; font-size: 16px; }
+        [data-theme="light"] {
+            --bg: #ffffff; --panel: #f6f8fa; --text: #24292f; --border: #d0d7de; --user-msg: #0969da;
+        }
 
-        #lock-screen { display: none; position: fixed; inset: 0; background: black; z-index: 99999; flex-direction: column; align-items: center; justify-content: center; }
-        #preview-modal { display: none; position: fixed; inset: 0; background: white; z-index: 100000; flex-direction: column; }
+        * { box-sizing: border-box; margin: 0; padding: 0; transition: background 0.3s, color 0.3s; }
+        body, html { height: 100%; width: 100%; font-family: -apple-system, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+        /* AÇILIŞ ANİMASYONU */
+        #splash {
+            position: fixed; inset: 0; background: #000; z-index: 9999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; color: white;
+        }
+        .fade-text { opacity: 0; transition: opacity 1s ease-in-out; font-size: 20px; font-weight: bold; }
+
+        /* GİRİŞ EKRANI */
+        #auth-screen {
+            display: none; position: fixed; inset: 0; background: var(--bg); z-index: 9000;
+            flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+        }
+        .btn-google {
+            background: white; color: black; padding: 12px 24px; border-radius: 8px;
+            font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 10px; border: none;
+        }
+
+        /* ANA ARAYÜZ */
+        #main-ui { display: none; height: 100%; flex-direction: column; }
+        header { height: 60px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 15px; }
+        
+        #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .msg { max-width: 85%; padding: 12px 16px; border-radius: 15px; font-size: 15px; line-height: 1.5; animation: slideIn 0.3s ease-out; }
+        .user { align-self: flex-end; background: var(--user-msg); color: white; border-bottom-right-radius: 2px; }
+        .ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 2px; }
+
+        @keyframes slideIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        #bottom-container { padding: 15px; background: var(--panel); border-top: 1px solid var(--border); }
+        .input-wrap { display: flex; gap: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 25px; padding: 8px 15px; }
+        textarea { flex: 1; background: transparent; border: none; color: var(--text); outline: none; resize: none; max-height: 150px; font-size: 16px; }
+
+        pre { background: #000 !important; padding: 15px; border-radius: 8px; overflow-x: auto; margin: 10px 0; border: 1px solid #444; }
+        code { color: #f8f8f2; font-family: monospace; }
     </style>
 </head>
 <body>
 
-<div id="lock-screen">
-    <div style="color:red; font-weight:bold; font-size:32px; text-shadow: 0 0 20px rgba(255,0,0,0.7);">HAHA.. NEDEN ACABA?</div>
-    <div id="lock-timer" style="color:white; margin-top:20px; font-size: 24px; font-family: monospace;"></div>
+<div id="splash">
+    <div id="splash-msg" class="fade-text">muzai.io sitesine hoşgeldiniz.</div>
 </div>
 
-<div id="preview-modal">
-    <div style="height:50px; background:#161b22; display:flex; align-items:center; padding:0 20px; justify-content:space-between; border-bottom: 2px solid #e3b341;">
-        <span style="color:#e3b341; font-weight:bold;">Muz AI Kod Önizleme</span>
-        <button onclick="document.getElementById('preview-modal').style.display='none'" style="color:white; background:#da3633; border:none; padding:6px 20px; border-radius:5px; font-weight:bold; cursor:pointer;">KAPAT</button>
-    </div>
-    <iframe id="preview-frame" style="flex:1; border:none; width:100%;"></iframe>
+<div id="auth-screen">
+    <h1 style="color:var(--accent)">Muz AI</h1>
+    <p>Devam etmek için giriş yapın</p>
+    <button class="btn-google" onclick="login()">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" width="20">
+        Google ile Giriş Yap
+    </button>
 </div>
 
-<header>
-    <div style="font-weight:bold; color:var(--accent); font-size: 22px;">🍌 Muz AI</div>
-    <div style="flex:1"></div>
-    <button onclick="document.getElementById('set-p').style.display='block'" style="background:none; border:none; font-size:26px; cursor:pointer;">⚙️</button>
-</header>
+<div id="main-ui">
+    <header>
+        <div style="font-weight:bold; color:var(--accent); font-size: 20px;">🍌 Muz AI</div>
+        <div style="flex:1"></div>
+        <select onchange="changeTheme(this.value)" style="background:var(--bg); color:var(--text); border:1px solid var(--border); padding:5px; border-radius:5px;">
+            <option value="dark">Koyu Tema</option>
+            <option value="oled">OLED Siyah</option>
+            <option value="light">Açık Tema</option>
+        </select>
+        <button onclick="logout()" style="margin-left:10px; background:none; border:none; color:red; cursor:pointer;">Çıkış</button>
+    </header>
 
-<div id="messages"></div>
+    <div id="messages"></div>
 
-<div id="set-p" style="display:none; position:fixed; top:65px; right:15px; background:var(--panel); border:1px solid var(--border); padding:20px; border-radius:15px; z-index:200; box-shadow: 0 10px 40px rgba(0,0,0,0.6);">
-    <button onclick="document.getElementById('bg-in').click()" style="width:100%; padding:12px; margin-bottom:12px; border-radius:8px; cursor:pointer; background:#21262d; color:white; border:1px solid #444;">🏞️ Arka Planı Değiştir</button>
-    <button onclick="if(confirm('Tüm veriler temizlenecek?')){localStorage.clear(); location.reload();}" style="width:100%; padding:12px; background:#da3633; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer;"> Sohbeti Sıfırla</button>
-    <button onclick="document.getElementById('set-p').style.display='none'" style="width:100%; margin-top:15px; background:none; color:#8b949e; border:none; cursor:pointer;">Vazgeç</button>
-</div>
-
-<div id="bottom-container">
-    <div id="preview-box" style="display:none; margin-bottom:12px; position:relative; width:fit-content;">
-        <img id="preview-img" style="max-width:70px; border-radius:10px; border:2px solid var(--accent);">
-        <div onclick="clearFile()" style="position:absolute; top:-8px; right:-8px; background:#da3633; color:white; border-radius:50%; width:22px; height:22px; text-align:center; cursor:pointer; font-weight:bold; line-height:22px; box-shadow: 0 2px 5px rgba(0,0,0,0.5);">✕</div>
-    </div>
-    <div class="input-wrap">
-        <input type="file" id="bg-in" hidden onchange="changeBG()">
-        <input type="file" id="file-in" hidden onchange="handleFile()">
-        <button onclick="document.getElementById('file-in').click()" style="background:none; border:none; font-size:24px; cursor:pointer;">📎</button>
-        <textarea id="user-in" rows="1" placeholder="Muz AI'ya sor..." oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
-        <button onclick="send()" style="background:none; border:none; color:var(--accent); font-weight:bold; font-size:16px; cursor:pointer;">GÖNDER</button>
+    <div id="bottom-container">
+        <div class="input-wrap">
+            <textarea id="user-in" rows="1" placeholder="Mesajınızı yazın..." oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+            <button onclick="handleSend()" style="background:none; border:none; color:var(--accent); font-weight:bold; cursor:pointer;">GÖNDER</button>
+        </div>
     </div>
 </div>
 
 <script>
     const API_KEY = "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";
-    let history = JSON.parse(localStorage.getItem('muz_v7_final') || '[]');
-    let activeFile = null;
+    let currentUser = null;
 
-    window.onload = () => {
-        const bg = localStorage.getItem('chat_bg');
-        if(bg) document.body.style.backgroundImage = `url(${bg})`;
-        history.forEach(m => appendUI(m.role, Array.isArray(m.content) ? m.content[0].text : m.content));
-        checkLock();
-    };
+    // AÇILIŞ SIRALAMASI
+    window.addEventListener('DOMContentLoaded', () => {
+        const msg = document.getElementById('splash-msg');
+        
+        // 1. Aşama: Hoşgeldiniz (2-3sn)
+        setTimeout(() => { msg.style.opacity = 1; }, 500);
+        
+        // 2. Aşama: Yükleniyor (5-8sn arası değişim)
+        setTimeout(() => {
+            msg.style.opacity = 0;
+            setTimeout(() => {
+                msg.innerText = "Lütfen yüklenene kadar çıkmayınız...";
+                msg.style.opacity = 1;
+            }, 1000);
+        }, 3000);
 
-    function changeBG() {
-        const reader = new FileReader();
-        reader.onload = (e) => { document.body.style.backgroundImage = `url(${e.target.result})`; localStorage.setItem('chat_bg', e.target.result); };
-        reader.readAsDataURL(document.getElementById('bg-in').files[0]);
+        // 3. Aşama: Giriş Ekranına Geçiş
+        setTimeout(() => {
+            document.getElementById('splash').style.display = 'none';
+            checkAuthState();
+        }, 10000); // Toplam ~10sn
+    });
+
+    function checkAuthState() {
+        window.firebaseTools.auth.onAuthStateChanged(user => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('auth-screen').style.display = 'none';
+                document.getElementById('main-ui').style.display = 'flex';
+                loadMessages();
+            } else {
+                document.getElementById('auth-screen').style.display = 'flex';
+                document.getElementById('main-ui').style.display = 'none';
+            }
+        });
     }
 
-    function checkLock() {
-        const until = localStorage.getItem('lock_until');
-        if(until && Date.now() < until) activateLock(until - Date.now());
+    async function login() {
+        try {
+            await window.firebaseTools.signInWithPopup(window.firebaseTools.auth, window.firebaseTools.provider);
+        } catch (e) { alert("Giriş başarısız: " + e.message); }
     }
 
-    function activateLock(ms) {
-        document.getElementById('lock-screen').style.display = 'flex';
-        let rem = Math.floor(ms/1000);
-        const int = setInterval(() => {
-            rem--;
-            document.getElementById('lock-timer').innerText = `Kalan: ${Math.floor(rem/60)}:${(rem%60).toString().padStart(2,'0')}`;
-            if(rem <= 0){ clearInterval(int); document.getElementById('lock-screen').style.display='none'; localStorage.removeItem('lock_until'); }
-        }, 1000);
-    }
+    function logout() { window.firebaseTools.auth.signOut(); }
 
-    function handleFile() {
-        const reader = new FileReader();
-        reader.onload = (e) => { activeFile = e.target.result; document.getElementById('preview-img').src=activeFile; document.getElementById('preview-box').style.display='block'; };
-        reader.readAsDataURL(document.getElementById('file-in').files[0]);
-    }
+    function changeTheme(theme) { document.documentElement.setAttribute('data-theme', theme); }
 
-    function clearFile() { activeFile = null; document.getElementById('preview-box').style.display = 'none'; document.getElementById('file-in').value = ''; }
-
-    async function send() {
+    async function handleSend() {
         const input = document.getElementById('user-in');
         const text = input.value.trim();
-        if(text === "009") { localStorage.setItem('lock_until', Date.now() + 300000); activateLock(300000); return; }
-        if(!text && !activeFile) return;
+        if(!text) return;
 
-        appendUI('user', text || "Dosya gönderildi.");
-        let content = activeFile ? [{type:"text", text:text||"Kodları tam ve eksiksiz yaz."}, {type:"image_url", image_url:{url:activeFile}}] : text;
-        history.push({role:"user", content});
-        clearFile(); input.value = ''; input.style.height='auto';
+        input.value = ''; input.style.height = 'auto';
+        
+        // Firebase'e kaydet
+        await window.firebaseTools.addDoc(window.firebaseTools.collection(window.firebaseTools.db, `chats/${currentUser.uid}/messages`), {
+            text, role: 'user', timestamp: Date.now()
+        });
 
-        const typing = document.createElement('div');
-        typing.className = 'msg ai'; typing.innerHTML = '<span style="color:#e3b341">🍌 Muz AI</span> Yazıyor';
-        document.getElementById('messages').appendChild(typing);
-        document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+        // AI Yanıtı
+        fetchAI(text);
+    }
 
+    async function fetchAI(prompt) {
         try {
             const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
                 method: "POST",
                 headers: {"Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json"},
                 body: JSON.stringify({
                     model: "google/gemini-2.0-flash-001",
-                    messages: [
-                        {role:"system", content:"Sen Muz AI'sın. Profesyonel bir geliştiricisin. Kodları ASLA yarıda kesme, tüm dosyayı tek seferde tam olarak yaz. Ciddi ve net bir Türkçe kullan."}, 
+                    messages: [{role:"user", content: prompt}]
+                })
+            });
+            const data = await res.json();
+            const reply = data.choices[0].message.content;
+
+            await window.firebaseTools.addDoc(window.firebaseTools.collection(window.firebaseTools.db, `chats/${currentUser.uid}/messages`), {
+                text: reply, role: 'ai', timestamp: Date.now()
+            });
+        } catch(e) { console.error(e); }
+    }
+
+    function loadMessages() {
+        const q = window.firebaseTools.query(
+            window.firebaseTools.collection(window.firebaseTools.db, `chats/${currentUser.uid}/messages`),
+            window.firebaseTools.orderBy("timestamp", "asc")
+        );
+
+        window.firebaseTools.onSnapshot(q, (snapshot) => {
+            const container = document.getElementById('messages');
+            container.innerHTML = '';
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                const div = document.createElement('div');
+                div.className = `msg ${data.role}`;
+                div.innerHTML = marked.parse(data.text);
+                container.appendChild(div);
+            });
+            container.scrollTop = container.scrollHeight;
+        });
+    }
+</script>
+</body>
+</html>
+{role:"system", content:"Sen Muz AI'sın. Profesyonel bir geliştiricisin. Kodları ASLA yarıda kesme, tüm dosyayı tek seferde tam olarak yaz. Ciddi ve net bir Türkçe kullan."}, 
                         ...history
                     ],
                     max_tokens: 4000 // MAKSİMUM KAPASİTE
